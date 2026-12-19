@@ -7,52 +7,53 @@ from candidate_list import generate_candidates
 
 
 # --------------------------------------------------
-# 1. LOAD GROUND TRUTH FROM XML
+# 1. LOAD XML GROUND TRUTH
 # --------------------------------------------------
 
 def load_ground_truth(xml_file, version="2"):
-    """Read expected line mappings from XML."""
+    """
+    Load original-to-new line mappings from the XML file.
+
+    A NEW value of -1 means that the original line was deleted.
+    """
 
     tree = ET.parse(xml_file)
     root = tree.getroot()
 
-    version_element = None
+    ground_truth = {}
 
-    for element in root.iter():
-        attributes = {
-            key.lower(): value
-            for key, value in element.attrib.items()
-        }
-
-        if (
-            element.tag.lower() == "version"
-            and attributes.get("number") == str(version)
-        ):
-            version_element = element
-            break
-
-    if version_element is None:
-        raise ValueError(
-            f"Version {version} not found in {xml_file}"
-        )
-
-    mappings = {}
-
-    for location in version_element.iter():
-        if location.tag.lower() != "location":
+    for version_element in root.iter():
+        if version_element.tag.upper() != "VERSION":
             continue
 
-        attributes = {
-            key.lower(): value
-            for key, value in location.attrib.items()
-        }
+        version_number = (
+            version_element.attrib.get("NUMBER")
+            or version_element.attrib.get("number")
+        )
 
-        old_line = int(attributes["orig"])
-        new_line = int(attributes["new"])
+        if str(version_number) != str(version):
+            continue
 
-        mappings[old_line] = new_line
+        for location in version_element.iter():
+            if location.tag.upper() != "LOCATION":
+                continue
 
-    return mappings
+            attributes = {
+                key.upper(): value
+                for key, value in location.attrib.items()
+            }
+
+            if "ORIG" not in attributes or "NEW" not in attributes:
+                continue
+
+            old_number = int(attributes["ORIG"])
+            new_number = int(attributes["NEW"])
+
+            ground_truth[old_number] = new_number
+
+        break
+
+    return ground_truth
 
 
 # --------------------------------------------------
@@ -63,37 +64,32 @@ def resolve_conflicts(predictions, threshold=0.50):
     """
     Resolve competing line mappings using textual similarity.
 
-    Each old line and new line can participate in at most
-    one accepted mapping.
+    Rules:
+    - Similarity must meet the threshold.
+    - An old line can receive only one new-line mapping.
+    - A new line can be assigned only once.
+    - If a new line is already assigned, try the next-best
+      candidate for the old line.
     """
 
     possible_matches = []
 
+    # Collect every candidate that exceeds the threshold.
     for old_number, prediction in predictions.items():
 
-        candidates = prediction["candidates"]
+        for candidate in prediction["candidates"]:
 
-        if not candidates:
-            continue
+            similarity = candidate["combined_similarity"]
 
-        ranked_candidates = sorted(
-            candidates,
-            key=lambda item: item["combined_similarity"],
-            reverse=True
-        )
+            if similarity >= threshold:
 
-        best_candidate = ranked_candidates[0]
+                possible_matches.append({
+                    "old_line": old_number,
+                    "new_line": candidate["new_line"],
+                    "similarity": similarity
+                })
 
-        if best_candidate["combined_similarity"] < threshold:
-            continue
-
-        possible_matches.append({
-            "old_line": old_number,
-            "new_line": best_candidate["new_line"],
-            "similarity": best_candidate["combined_similarity"]
-        })
-
-    # Process strongest matches first.
+    # Process strongest candidate mappings first.
     possible_matches.sort(
         key=lambda item: item["similarity"],
         reverse=True
@@ -101,17 +97,19 @@ def resolve_conflicts(predictions, threshold=0.50):
 
     accepted = {}
     used_new_lines = set()
-    rejected = {}
 
+    # Assign the strongest available mappings.
     for match in possible_matches:
 
         old_number = match["old_line"]
         new_number = match["new_line"]
 
+        # An old line can only be assigned once.
+        if old_number in accepted:
+            continue
+
+        # If this new line is already used, try another candidate.
         if new_number in used_new_lines:
-            rejected[old_number] = (
-                f"New line {new_number} already assigned"
-            )
             continue
 
         accepted[old_number] = {
@@ -121,18 +119,22 @@ def resolve_conflicts(predictions, threshold=0.50):
 
         used_new_lines.add(new_number)
 
-    # Record lines without an accepted mapping.
+    # Record lines that could not be mapped.
+    rejected = {}
+
     for old_number, prediction in predictions.items():
 
-        if old_number not in accepted and old_number not in rejected:
+        if old_number not in accepted:
 
             candidates = prediction["candidates"]
 
             if not candidates:
                 rejected[old_number] = "No candidates available"
+
             else:
                 rejected[old_number] = (
-                    "No candidate exceeded the threshold"
+                    "No available candidate exceeded the threshold "
+                    "or all suitable candidates were already assigned"
                 )
 
     return accepted, rejected
@@ -196,128 +198,52 @@ def evaluate(
         number for number, text in new_left
     }
 
+    # --------------------------------------------------
+    # 4. PREPARE GROUND-TRUTH MAPPINGS
+    # --------------------------------------------------
+
     deleted = 0
     not_tested = 0
     unavailable = 0
-
-    top1 = 0
-    top5 = 0
-    topk = 0
-
-    reciprocal_rank = 0.0
     eligible = 0
 
-    # --------------------------------------------------
-    # 4. CANDIDATE RANKING EVALUATION
-    # --------------------------------------------------
-
-    print("\n========== CANDIDATE RANKING ==========")
+    eligible_ground_truth = {}
 
     for old_number, expected_new in ground_truth.items():
 
+        # Lines already identified as unchanged are not tested.
         if old_number not in old_unmatched_numbers:
             not_tested += 1
             continue
 
+        # Deleted lines do not require a candidate mapping.
         if expected_new == -1:
             deleted += 1
             continue
 
+        # The expected new line must be unmatched.
         if expected_new not in new_unmatched_numbers:
             unavailable += 1
             continue
 
-        eligible += 1
+        # Check whether the expected line exists in the candidate list.
+        prediction = predictions.get(old_number)
 
-        candidates = predictions.get(
-            old_number, {}
-        ).get("candidates", [])
+        if prediction is None:
+            unavailable += 1
+            continue
 
-        ranked_candidates = sorted(
-            candidates,
-            key=lambda item: item["combined_similarity"],
-            reverse=True
-        )
-
-        ranked_lines = [
+        candidate_numbers = {
             candidate["new_line"]
-            for candidate in ranked_candidates
-        ]
+            for candidate in prediction["candidates"]
+        }
 
-        rank = None
-
-        if expected_new in ranked_lines:
-
-            rank = ranked_lines.index(expected_new) + 1
-
-            reciprocal_rank += 1 / rank
-
-            if rank == 1:
-                top1 += 1
-
-            if rank <= 5:
-                top5 += 1
-
-            if rank <= k:
-                topk += 1
-
-        print(
-            f"Old line {old_number} -> "
-            f"Expected {expected_new} | Rank: {rank}"
-        )
-
-    # --------------------------------------------------
-    # 5. CONFLICT RESOLUTION
-    # --------------------------------------------------
-
-    print("\n========== CONFLICT RESOLUTION ==========")
-
-    print("Similarity threshold:", threshold)
-
-    accepted, rejected = resolve_conflicts(
-        predictions,
-        threshold
-    )
-
-    print("Accepted mappings:", len(accepted))
-    print("Rejected mappings:", len(rejected))
-
-    for old_number, result in accepted.items():
-
-        print(
-            f"Old line {old_number} -> "
-            f"New line {result['new_line']} | "
-            f"Similarity: {result['similarity']:.4f}"
-        )
-
-    # --------------------------------------------------
-    # 6. RESOLUTION ACCURACY
-    # --------------------------------------------------
-
-    correct_resolutions = 0
-    incorrect_resolutions = 0
-    unevaluated_resolutions = 0
-
-    for old_number, result in accepted.items():
-
-        expected_new = ground_truth.get(old_number)
-
-        if expected_new is None or expected_new == -1:
-            unevaluated_resolutions += 1
+        if expected_new not in candidate_numbers:
+            unavailable += 1
             continue
 
-        if expected_new not in new_unmatched_numbers:
-            unevaluated_resolutions += 1
-            continue
-
-        if expected_new == result["new_line"]:
-            correct_resolutions += 1
-        else:
-            incorrect_resolutions += 1
-
-    # --------------------------------------------------
-    # 7. FINAL METRICS
-    # --------------------------------------------------
+        eligible_ground_truth[old_number] = expected_new
+        eligible += 1
 
     print("\n========== FINAL SUMMARY ==========")
 
@@ -326,13 +252,129 @@ def evaluate(
     print("Targets outside candidate pool:", unavailable)
     print("Eligible mappings:", eligible)
 
+    # --------------------------------------------------
+    # 5. CANDIDATE RANKING EVALUATION
+    # --------------------------------------------------
+
     if eligible > 0:
+
+        top1 = 0
+        top5 = 0
+        topk = 0
+        reciprocal_rank = 0.0
+
+        print("\n========== GROUND TRUTH CANDIDATES ==========")
+
+        for old_number, expected_new in eligible_ground_truth.items():
+
+            prediction = predictions[old_number]
+
+            ranked_candidates = sorted(
+                prediction["candidates"],
+                key=lambda item: item["combined_similarity"],
+                reverse=True
+            )
+
+            candidate_rank = None
+
+            print(f"\nOld line: {old_number}")
+            print(f"Expected new line: {expected_new}")
+
+            for rank, candidate in enumerate(
+                ranked_candidates,
+                start=1
+            ):
+
+                new_number = candidate["new_line"]
+                similarity = candidate["combined_similarity"]
+
+                if rank <= k:
+                    print(
+                        f"New line: {new_number} | "
+                        f"Similarity: {similarity:.4f}"
+                    )
+
+                if new_number == expected_new:
+                    candidate_rank = rank
+
+            if candidate_rank is not None:
+
+                print("Expected candidate rank:", candidate_rank)
+
+                if candidate_rank == 1:
+                    top1 += 1
+
+                if candidate_rank <= 5:
+                    top5 += 1
+
+                if candidate_rank <= k:
+                    topk += 1
+
+                reciprocal_rank += 1.0 / candidate_rank
+
+            else:
+                print("Expected candidate was not found.")
+
+        # --------------------------------------------------
+        # 6. CONFLICT RESOLUTION EVALUATION
+        # --------------------------------------------------
+
+        accepted, rejected = resolve_conflicts(
+            predictions,
+            threshold
+        )
+
+        correct_resolutions = 0
+        incorrect_resolutions = 0
+        unevaluated_resolutions = 0
+
+        for old_number, result in accepted.items():
+
+            predicted_new = result["new_line"]
+
+            # Only evaluate mappings with eligible ground truth.
+            if old_number not in eligible_ground_truth:
+                unevaluated_resolutions += 1
+                continue
+
+            expected_new = eligible_ground_truth[old_number]
+
+            if predicted_new == expected_new:
+                correct_resolutions += 1
+            else:
+                incorrect_resolutions += 1
+
+        evaluated_resolutions = (
+            correct_resolutions + incorrect_resolutions
+        )
+
+        if evaluated_resolutions > 0:
+            resolution_precision = (
+                correct_resolutions / evaluated_resolutions
+            )
+        else:
+            resolution_precision = 0.0
+
+        # --------------------------------------------------
+        # 7. PRINT RESULTS
+        # --------------------------------------------------
 
         print("\nCandidate ranking metrics:")
 
-        print(f"Top-1 accuracy: {top1 / eligible:.2%}")
-        print(f"Top-5 accuracy: {top5 / eligible:.2%}")
-        print(f"Top-{k} accuracy: {topk / eligible:.2%}")
+        print(
+            f"Top-1 accuracy: "
+            f"{top1 / eligible:.2%}"
+        )
+
+        print(
+            f"Top-5 accuracy: "
+            f"{top5 / eligible:.2%}"
+        )
+
+        print(
+            f"Top-{k} accuracy: "
+            f"{topk / eligible:.2%}"
+        )
 
         print(
             f"MRR: {reciprocal_rank / eligible:.4f}"
@@ -340,33 +382,47 @@ def evaluate(
 
         print("\nConflict resolution metrics:")
 
+        print("Accepted mappings:", len(accepted))
+        print("Rejected mappings:", len(rejected))
+
         print("Correct resolutions:", correct_resolutions)
         print("Incorrect resolutions:", incorrect_resolutions)
         print("Unevaluated resolutions:", unevaluated_resolutions)
 
-        evaluated_resolutions = (
-            correct_resolutions + incorrect_resolutions
+        print(
+            f"Resolution precision: "
+            f"{resolution_precision:.2%}"
         )
 
-        if evaluated_resolutions > 0:
+        print("\nAccepted mappings:")
 
-            precision = (
-                correct_resolutions / evaluated_resolutions
+        for old_number, result in accepted.items():
+
+            print(
+                f"Old line {old_number} -> "
+                f"New line {result['new_line']} | "
+                f"Similarity: {result['similarity']:.4f}"
             )
 
-            print(f"Resolution precision: {precision:.2%}")
-
-        else:
-            print("Resolution precision: N/A")
-
     else:
-        print("No eligible mappings to evaluate.")
+
+        print("\nNo eligible mappings to evaluate.")
+
+        accepted, rejected = resolve_conflicts(
+            predictions,
+            threshold
+        )
+
+        print("\nConflict resolution metrics:")
+        print("Accepted mappings:", len(accepted))
+        print("Rejected mappings:", len(rejected))
+
 
     print("\n====================================")
 
 
 # --------------------------------------------------
-# 8. PROGRAM ENTRY POINT
+# 8. COMMAND-LINE ARGUMENTS
 # --------------------------------------------------
 
 if __name__ == "__main__":
@@ -375,24 +431,45 @@ if __name__ == "__main__":
         description="Evaluate line matching and conflict resolution."
     )
 
-    parser.add_argument("old_file")
-    parser.add_argument("new_file")
-    parser.add_argument("xml_file")
+    parser.add_argument(
+        "old_file",
+        help="Path to the original file"
+    )
 
-    parser.add_argument("--version", default="2")
-    parser.add_argument("--k", type=int, default=15)
+    parser.add_argument(
+        "new_file",
+        help="Path to the modified file"
+    )
+
+    parser.add_argument(
+        "xml_file",
+        help="Path to the XML ground-truth file"
+    )
+
+    parser.add_argument(
+        "--version",
+        default="2",
+        help="XML version number (default: 2)"
+    )
+
+    parser.add_argument(
+        "-k",
+        type=int,
+        default=15,
+        help="Number of candidates to evaluate (default: 15)"
+    )
 
     parser.add_argument(
         "--threshold",
         type=float,
         default=0.50,
-        help="Minimum textual similarity threshold"
+        help="Minimum textual similarity threshold (default: 0.50)"
     )
 
     args = parser.parse_args()
 
     if args.k < 1:
-        parser.error("--k must be at least 1")
+        parser.error("-k must be at least 1")
 
     if not 0 <= args.threshold <= 1:
         parser.error("--threshold must be between 0 and 1")
