@@ -41,3 +41,57 @@ if __name__ == "__main__":
 
     print("similar:  ", hamming(sim_hash(old), sim_hash(new)))
     print("unrelated:", hamming(sim_hash(old), sim_hash(other)))
+
+   # Zahraa's part (candidate generation)
+from textual_similarity import combined_similarity, get_context
+
+
+def generate_candidates(old_left, new_left, old_lines, new_lines, k=15, window=2):
+    """Rank unmatched new lines with SimHash (top k), then score with textual_similarity."""
+    # Precompute SimHash + context once per unmatched new line so we
+    # don't recompute them inside the outer loop over old_left.
+    new_entries = []
+    for new_no, new_text in new_left:
+        new_entries.append({
+            "new_line": new_no,
+            "text": new_text,
+            "simhash": sim_hash(new_text),
+            "context": get_context(new_lines, new_no, window=window),
+        })
+
+    predictions = {}
+
+    # Process each unmatched old line independently.
+    for old_no, old_text in old_left:
+        old_fp = sim_hash(old_text)
+        old_ctx = get_context(old_lines, old_no, window=window)
+
+        # Fast stage: keep only the top k new lines with the fewest differing
+        # SimHash bits (smaller Hamming distance = closer fingerprint).
+        top_k = sorted(
+            new_entries,
+            key=lambda item: hamming(old_fp, item["simhash"])
+        )[:k]
+
+        # Accurate stage: score the top-k shortlist with textual + context
+        # similarity (matching the key name evaluate_candidates.py expects).
+        scored = []
+        for item in top_k:
+            score = combined_similarity(
+                old_text,
+                item["text"],
+                old_ctx,
+                item["context"],
+            )
+            scored.append({
+                "new_line": item["new_line"],
+                "combined_similarity": score,
+            })
+
+        # Sort highest similarity first so index 0 is the strongest candidate.
+        scored.sort(key=lambda c: c["combined_similarity"], reverse=True)
+
+        # Store in the exact dictionary shape resolve_conflicts() reads.
+        predictions[old_no] = {"candidates": scored}
+
+    return predictions
