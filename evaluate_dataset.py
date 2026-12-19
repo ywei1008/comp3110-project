@@ -17,7 +17,11 @@ def find_pairs(folder):
         new = glob.glob(os.path.join(here, name + "_2.*"))
 
         label = os.path.relpath(os.path.join(here, name), folder)   # eg. person1/utils
-        pairs.append((label, old[0], new[0], xml_path))
+
+        if old and new:
+            pairs.append((label, old[0], new[0], xml_path))
+        else:
+            print(f"Skipping {label}: could not find {name}_1.* and {name}_2.* next to it")
 
     return pairs
 
