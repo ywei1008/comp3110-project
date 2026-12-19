@@ -3,7 +3,7 @@ import argparse
 from normalization_diff import compare
 from candidate_list import generate_candidates
 from evaluate_candidates import resolve_conflicts
-from split_detector import detect_line_splits, build_final_line_mapping
+from split_detector import detect_line_splits, detect_line_merges, build_final_line_mapping
 
 def read_lines(path):
     #open files, read
@@ -27,12 +27,21 @@ def track(old_file, new_file, k=15, threshold=0.50, window=2):
     #step 4: resolve conflicts (one new line per old line, above threshold)
     accepted, _rejected = resolve_conflicts(predictions, threshold)
 
-    #step 5: line splits, using only lines nothing has claimed yet
+    #step 5: line merges, using only lines nothing has claimed yet
     used_new = {entry["new_line"] for entry in accepted.values()}
     still_old = {
         number: text for number, text in old_left if number not in accepted
     }
     still_new = {number for number, _ in new_left if number not in used_new}
+    merges = detect_line_merges(still_old, new_lines, still_new)
+
+    accepted.update(merges)
+    #merged lines count as accepted mappings from here on
+    for old_line, entry in merges.items():
+        still_old.pop(old_line, None)
+        still_new.discard(entry["new_line"])
+
+    #step 6: line splits (1 old -> many new) on whatever is still left
     splits = detect_line_splits(still_old, new_lines, still_new)
 
     return build_final_line_mapping(

@@ -1,6 +1,6 @@
 import math
 from collections import Counter
-from rapidfuzz import Levenshtein
+from rapidfuzz.distance import Levenshtein
 
 def levenshtein_distance(text1, text2):
     return Levenshtein.distance(text1, text2)
