@@ -1,0 +1,33 @@
+<TEST NAME="classnames" FILE="classnames.js">
+
+  <VERSION NUMBER="1" CHECKED="TRUE">
+
+    <LOCATION ORIG="28" NEW="28" />
+    <LOCATION ORIG="29" NEW="29" />
+    <LOCATION ORIG="30" NEW="30" />
+    <LOCATION ORIG="31" NEW="31" />
+    <LOCATION ORIG="34" NEW="34" />
+    <LOCATION ORIG="35" NEW="35" />
+    <LOCATION ORIG="38" NEW="38" />
+    <LOCATION ORIG="39" NEW="39" />
+    <LOCATION ORIG="48" NEW="48" />
+    <LOCATION ORIG="56" NEW="56" />
+
+  </VERSION>
+
+  <VERSION NUMBER="2" CHECKED="TRUE">
+
+    <LOCATION ORIG="28" NEW="28" />
+    <LOCATION ORIG="29" NEW="29" />
+    <LOCATION ORIG="30" NEW="30" />
+    <LOCATION ORIG="31" NEW="31" />
+    <LOCATION ORIG="34" NEW="33" />
+    <LOCATION ORIG="35" NEW="34" />
+    <LOCATION ORIG="38" NEW="37" />
+    <LOCATION ORIG="39" NEW="38" />
+    <LOCATION ORIG="48" NEW="47" />
+    <LOCATION ORIG="56" NEW="55" />
+
+  </VERSION>
+
+</TEST>
