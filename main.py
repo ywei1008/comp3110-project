@@ -10,7 +10,7 @@ def read_lines(path):
     with open(path, encoding="utf-8-sig") as f:
         return [line.strip() for line in f.readlines()]
 
-def track(old_file, new_file, k=15, threshold=0.50, window=2):
+def track(old_file, new_file, k=15, threshold=0.50, window=4):
     #run full pipeline and return {old_line: new_line or [new_lines] or -1}
     old_lines = read_lines(old_file)
     new_lines = read_lines(new_file)

@@ -57,6 +57,7 @@ def generate_candidates(old_left, new_left, old_lines, new_lines, k=15, window=2
             "text": new_text,
             "simhash": sim_hash(new_text),
             "context": get_context(new_lines, new_no, window=window),
+            "ctx_simhash": sim_hash(get_context(new_lines, new_no, window=window))
         })
 
     predictions = {}
@@ -65,12 +66,14 @@ def generate_candidates(old_left, new_left, old_lines, new_lines, k=15, window=2
     for old_no, old_text in old_left:
         old_fp = sim_hash(old_text)
         old_ctx = get_context(old_lines, old_no, window=window)
+        old_ctx_fp = sim_hash(old_ctx)
 
         # Fast stage: keep only the top k new lines with the fewest differing
         # SimHash bits (smaller Hamming distance = closer fingerprint).
         top_k = sorted(
             new_entries,
-            key=lambda item: hamming(old_fp, item["simhash"])
+            key=lambda item: 0.6 * hamming(old_fp, item["simhash"])
+                             + 0.4 * hamming(old_ctx_fp, item["ctx_simhash"])
         )[:k]
 
         # Accurate stage: score the top-k shortlist with textual + context
