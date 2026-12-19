@@ -82,8 +82,9 @@ def build_final_line_mapping(total_old_lines, unchanged_map, accepted_map, split
     for old_line in range(1, total_old_lines + 1):
         if old_line in unchanged_map:
             final_map[old_line] = unchanged_map[old_line]
-        elif old_line in accepted_map and "new_line" in accepted_map[old_line]:
-            final_map[old_line] = accepted_map[old_line]["new_line"]
+        elif old_line in accepted_map:
+            entry = accepted_map[old_line]
+            final_map[old_line] = entry["new_line"] if isinstance(entry, dict) else entry
         elif old_line in split_matches:
             final_map[old_line] = split_matches[old_line]["new_lines"]
         else:
