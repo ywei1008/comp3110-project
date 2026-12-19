@@ -1,4 +1,4 @@
-from textual_similarity import content_similarity, levenshtein_distance
+﻿from textual_similarity import content_similarity, levenshtein_distance
 
 
 def normalized_levenshtein_distance(text1, text2):
@@ -50,7 +50,6 @@ def detect_line_splits(
                 merged = " ".join(new_lines[idx - 1].strip() for idx in span)
                 sim = content_similarity(old_text, merged)
 
-                # Stop extending once adding another line stops improving similarity
                 if len(span) > 1 and sim < prev_sim:
                     span.pop()
                     break
@@ -91,4 +90,3 @@ def build_final_line_mapping(total_old_lines, unchanged_map, accepted_map, split
             final_map[old_line] = -1
 
     return final_map
-
