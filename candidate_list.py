@@ -1,35 +1,166 @@
+
 import hashlib
 import re
+import math
+from collections import Counter
 
-BITS=64
+BITS = 64
+
+
+# --------------------------------------------------
+# 1. TEXT NORMALIZATION AND TOKENIZATION
+# --------------------------------------------------
+
+def normalize_text(text):
+    """Remove unnecessary whitespace without changing case."""
+    return " ".join(text.split())
+
 
 def tokenize(text):
-    #split line into separate word tokens
-    return re.findall(r'\w+', text)
+    """Split text into word tokens."""
+    return re.findall(r"\w+", text)
+
+
+# --------------------------------------------------
+# 2. LEVENSHTEIN SIMILARITY
+# --------------------------------------------------
+
+def levenshtein_distance(a, b):
+    """Calculate minimum edit distance between two strings."""
+
+    if len(a) < len(b):
+        a, b = b, a
+
+    previous = list(range(len(b) + 1))
+
+    for i, char_a in enumerate(a, start=1):
+        current = [i]
+
+        for j, char_b in enumerate(b, start=1):
+
+            insertion = current[j - 1] + 1
+            deletion = previous[j] + 1
+            substitution = previous[j - 1] + (char_a != char_b)
+
+            current.append(
+                min(insertion, deletion, substitution)
+            )
+
+        previous = current
+
+    return previous[-1]
+
+
+def levenshtein_similarity(a, b):
+    """Return normalized similarity between 0 and 1."""
+
+    a = normalize_text(a)
+    b = normalize_text(b)
+
+    if not a and not b:
+        return 1.0
+
+    maximum_length = max(len(a), len(b))
+
+    distance = levenshtein_distance(a, b)
+
+    return 1 - (distance / maximum_length)
+
+
+# --------------------------------------------------
+# 3. CONTEXT EXTRACTION
+# --------------------------------------------------
+
+def get_context(lines, line_number, window=2):
+    """
+    Extract surrounding lines before and after
+    the target line. Uses 1-based line numbering.
+    """
+
+    index = line_number - 1
+
+    start = max(0, index - window)
+    end = min(len(lines), index + window + 1)
+
+    context = (
+        lines[start:index] +
+        lines[index + 1:end]
+    )
+
+    return " ".join(
+        normalize_text(line) for line in context
+    )
+
+
+# --------------------------------------------------
+# 4. COSINE SIMILARITY
+# --------------------------------------------------
+
+def cosine_similarity(text1, text2):
+    """Calculate cosine similarity using word frequencies."""
+
+    words1 = Counter(tokenize(text1))
+    words2 = Counter(tokenize(text2))
+
+    if not words1 and not words2:
+        return 1.0
+
+    if not words1 or not words2:
+        return 0.0
+
+    common_words = set(words1) & set(words2)
+
+    dot_product = sum(
+        words1[word] * words2[word]
+        for word in common_words
+    )
+
+    magnitude1 = math.sqrt(
+        sum(value ** 2 for value in words1.values())
+    )
+
+    magnitude2 = math.sqrt(
+        sum(value ** 2 for value in words2.values())
+    )
+
+    return dot_product / (magnitude1 * magnitude2)
+
+
+# --------------------------------------------------
+# 5. SIMHASH AND HAMMING DISTANCE
+# --------------------------------------------------
 
 def hash_token(token):
-    #turn token into 64-bit num (same result every run)
-    return int(hashlib.md5(token.encode()).hexdigest(), 16) & ((1 << BITS) - 1)
+    """Generate a deterministic 64-bit hash."""
 
-def hamming(a, b):
-    #count how many bits differ between fingerprints a & b
-    return bin(a ^ b).count("1")    # a ^ b = XOR; marks differing bits
+    return int(
+        hashlib.md5(token.encode("utf-8")).hexdigest(),
+        16
+    ) & ((1 << BITS) - 1)
+
 
 def sim_hash(text):
-    totals = [0] * BITS  #one vote counter per bit position
+    """Generate a 64-bit SimHash fingerprint."""
+
+    totals = [0] * BITS
 
     for token in tokenize(text):
-        h = hash_token(token)   #hash the token
+
+        hashed = hash_token(token)
+
         for i in range(BITS):
-            if (h >> i) & 1 == 1: #if bit i of h is 1
+
+            if (hashed >> i) & 1:
                 totals[i] += 1
-            else:                 #if bit i of h is 0
+            else:
                 totals[i] -= 1
 
     fingerprint = 0
+
     for i in range(BITS):
+
         if totals[i] > 0:
-            fingerprint |= (1 << i) #set bit i of fingerprint to 1
+            fingerprint |= (1 << i)
 
     return fingerprint
 

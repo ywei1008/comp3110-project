@@ -1,0 +1,30 @@
+
+<TEST NAME="session" FILE="session.py">
+
+    <VERSION NUMBER="1" CHECKED="TRUE">
+        <LOCATION ORIG="23" NEW="23" />
+        <LOCATION ORIG="41" NEW="41" />
+        <LOCATION ORIG="134" NEW="134" />
+        <LOCATION ORIG="142" NEW="142" />
+        <LOCATION ORIG="170" NEW="170" />
+        <LOCATION ORIG="229" NEW="229" />
+        <LOCATION ORIG="330" NEW="330" />
+        <LOCATION ORIG="634" NEW="634" />
+        <LOCATION ORIG="693" NEW="693" />
+        <LOCATION ORIG="716" NEW="716" />
+    </VERSION>
+
+    <VERSION NUMBER="2" CHECKED="TRUE">
+        <LOCATION ORIG="23" NEW="23" />
+        <LOCATION ORIG="41" NEW="41" />
+        <LOCATION ORIG="134" NEW="166" />
+        <LOCATION ORIG="142" NEW="174" />
+        <LOCATION ORIG="170" NEW="205" />
+        <LOCATION ORIG="229" NEW="262" />
+        <LOCATION ORIG="330" NEW="358" />
+        <LOCATION ORIG="634" NEW="677" />
+        <LOCATION ORIG="693" NEW="738" />
+        <LOCATION ORIG="716" NEW="761" />
+    </VERSION>
+
+</TEST>
