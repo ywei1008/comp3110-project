@@ -1,4 +1,4 @@
-<test name="TEST1" file="GHSA-29w6-c52g-m8jc.json">
+<test name="TEST1" file="advisory.json">
   
 <version number="1" checked="true">
 <location orig="7" new="-1" />
