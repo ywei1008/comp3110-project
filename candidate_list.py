@@ -164,166 +164,68 @@ def sim_hash(text):
 
     return fingerprint
 
+if __name__ == "__main__":
+    #just some testing
+    old = "if is_ipv4_address(ip):"                      # old 652
+    new = "if is_ipv4_address(parsed.hostname):"         # new 733
+    other = "DEFAULT_PORTS = {'http': 80, 'https': 443}" # new 42, unrelated
 
-def hamming(a, b):
-    """Count differing bits between two fingerprints."""
+    print("similar:  ", hamming(sim_hash(old), sim_hash(new)))
+    print("unrelated:", hamming(sim_hash(old), sim_hash(other)))
 
-    return (a ^ b).bit_count()
-
-
-# --------------------------------------------------
-# 6. COMBINED SIMILARITY
-# --------------------------------------------------
-
-def combined_similarity(content_sim, context_sim):
-    """Apply the required 60/40 weighting."""
-
-    return (
-        0.6 * content_sim +
-        0.4 * context_sim
-    )
+   # Zahraa's part (candidate generation)
+from textual_similarity import combined_similarity, get_context
 
 
-# --------------------------------------------------
-# 7. CANDIDATE GENERATION
-# --------------------------------------------------
-
-def generate_candidates(
-    old_left,
-    new_left,
-    old_lines,
-    new_lines,
-    k=15,
-    window=2
-):
-    """
-    Generate up to k candidate matches for every
-    unmatched line in the original file.
-
-    old_left and new_left contain:
-        (line_number, line_text)
-
-    Returns a dictionary keyed by old line number.
-    """
-
-    # --------------------------------------------------
-    # STEP 1: PRECOMPUTE NEW LINE FEATURES
-    # --------------------------------------------------
-
-    new_features = []
-
-    for new_number, new_text in new_left:
-
-        new_context = get_context(
-            new_lines, new_number, window
-        )
-
-        new_features.append({
-            "line_number": new_number,
+def generate_candidates(old_left, new_left, old_lines, new_lines, k=15, window=2):
+    """Rank unmatched new lines with SimHash (top k), then score with textual_similarity."""
+    # Precompute SimHash + context once per unmatched new line so we
+    # don't recompute them inside the outer loop over old_left.
+    new_entries = []
+    for new_no, new_text in new_left:
+        new_entries.append({
+            "new_line": new_no,
             "text": new_text,
-            "context": new_context,
-            "content_hash": sim_hash(new_text),
-            "context_hash": sim_hash(new_context)
+            "simhash": sim_hash(new_text),
+            "context": get_context(new_lines, new_no, window=window),
+            "ctx_simhash": sim_hash(get_context(new_lines, new_no, window=window))
         })
 
-    # Fast lookup for context during textual scoring.
-    new_context_lookup = {
-        item["line_number"]: item["context"]
-        for item in new_features
-    }
+    predictions = {}
 
-    results = {}
+    # Process each unmatched old line independently.
+    for old_no, old_text in old_left:
+        old_fp = sim_hash(old_text)
+        old_ctx = get_context(old_lines, old_no, window=window)
+        old_ctx_fp = sim_hash(old_ctx)
 
-    # --------------------------------------------------
-    # STEP 2: PROCESS EVERY UNMATCHED OLD LINE
-    # --------------------------------------------------
+        # Fast stage: keep only the top k new lines with the fewest differing
+        # SimHash bits (smaller Hamming distance = closer fingerprint).
+        top_k = sorted(
+            new_entries,
+            key=lambda item: 0.6 * hamming(old_fp, item["simhash"])
+                             + 0.4 * hamming(old_ctx_fp, item["ctx_simhash"])
+        )[:k]
 
-    for old_number, old_text in old_left:
-
-        old_context = get_context(
-            old_lines, old_number, window
-        )
-
-        old_content_hash = sim_hash(old_text)
-        old_context_hash = sim_hash(old_context)
-
-        candidate_pool = []
-
-        # --------------------------------------------------
-        # STEP D: COMBINED HAMMING DISTANCE
-        # --------------------------------------------------
-
-        for new_item in new_features:
-
-            content_distance = hamming(
-                old_content_hash,
-                new_item["content_hash"]
+        # Accurate stage: score the top-k shortlist with textual + context
+        # similarity (matching the key name evaluate_candidates.py expects).
+        scored = []
+        for item in top_k:
+            score = combined_similarity(
+                old_text,
+                item["text"],
+                old_ctx,
+                item["context"],
             )
-
-            context_distance = hamming(
-                old_context_hash,
-                new_item["context_hash"]
-            )
-
-            combined_distance = (
-                0.6 * content_distance +
-                0.4 * context_distance
-            ) / BITS
-
-            candidate_pool.append({
-                "new_line": new_item["line_number"],
-                "new_text": new_item["text"],
-                "content_hamming": content_distance,
-                "context_hamming": context_distance,
-                "combined_hamming": combined_distance
+            scored.append({
+                "new_line": item["new_line"],
+                "combined_similarity": score,
             })
 
-        # --------------------------------------------------
-        # STEP H: SELECT TOP K CANDIDATES
-        # --------------------------------------------------
+        # Sort highest similarity first so index 0 is the strongest candidate.
+        scored.sort(key=lambda c: c["combined_similarity"], reverse=True)
 
-        candidate_pool.sort(
-            key=lambda item: item["combined_hamming"]
-        )
+        # Store in the exact dictionary shape resolve_conflicts() reads.
+        predictions[old_no] = {"candidates": scored}
 
-        candidates = candidate_pool[:k]
-
-        # --------------------------------------------------
-        # STEPS E, F AND G: TEXTUAL SIMILARITY
-        # --------------------------------------------------
-
-        for candidate in candidates:
-
-            new_context = new_context_lookup[
-                candidate["new_line"]
-            ]
-
-            content_sim = levenshtein_similarity(
-                old_text,
-                candidate["new_text"]
-            )
-
-            context_sim = cosine_similarity(
-                old_context,
-                new_context
-            )
-
-            textual_score = combined_similarity(
-                content_sim,
-                context_sim
-            )
-
-            candidate["content_similarity"] = content_sim
-            candidate["context_similarity"] = context_sim
-            candidate["combined_similarity"] = textual_score
-
-        # --------------------------------------------------
-        # STORE RESULTS
-        # --------------------------------------------------
-
-        results[old_number] = {
-            "old_text": old_text,
-            "candidates": candidates
-        }
-
-    return results
+    return predictions
