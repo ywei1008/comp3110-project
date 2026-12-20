@@ -6,10 +6,7 @@ from normalization_diff import compare
 from candidate_list import generate_candidates
 
 
-# --------------------------------------------------
-# 1. LOAD GROUND TRUTH FROM XML
-# --------------------------------------------------
-
+# LOAD GROUND TRUTH FROM XML
 def load_ground_truth(xml_file, version="2"):
     """Read expected line mappings from XML."""
 
@@ -54,11 +51,7 @@ def load_ground_truth(xml_file, version="2"):
 
     return mappings
 
-
-# --------------------------------------------------
-# 2. CONFLICT RESOLUTION
-# --------------------------------------------------
-
+# CONFLICT RESOLUTION
 def resolve_conflicts(predictions, threshold=0.50):
     """
     Resolve competing line mappings using textual similarity.
@@ -137,11 +130,7 @@ def resolve_conflicts(predictions, threshold=0.50):
 
     return accepted, rejected
 
-
-# --------------------------------------------------
-# 3. MAIN EVALUATION FUNCTION
-# --------------------------------------------------
-
+# MAIN EVALUATION FUNCTION
 def evaluate(
     old_file,
     new_file,
@@ -207,10 +196,7 @@ def evaluate(
     reciprocal_rank = 0.0
     eligible = 0
 
-    # --------------------------------------------------
-    # 4. CANDIDATE RANKING EVALUATION
-    # --------------------------------------------------
-
+    # CANDIDATE RANKING EVALUATION
     print("\n========== CANDIDATE RANKING ==========")
 
     for old_number, expected_new in ground_truth.items():
@@ -266,10 +252,7 @@ def evaluate(
             f"Expected {expected_new} | Rank: {rank}"
         )
 
-    # --------------------------------------------------
-    # 5. CONFLICT RESOLUTION
-    # --------------------------------------------------
-
+    # CONFLICT RESOLUTION
     print("\n========== CONFLICT RESOLUTION ==========")
 
     print("Similarity threshold:", threshold)
@@ -290,10 +273,7 @@ def evaluate(
             f"Similarity: {result['similarity']:.4f}"
         )
 
-    # --------------------------------------------------
     # 6. RESOLUTION ACCURACY
-    # --------------------------------------------------
-
     correct_resolutions = 0
     incorrect_resolutions = 0
     unevaluated_resolutions = 0
@@ -315,10 +295,8 @@ def evaluate(
         else:
             incorrect_resolutions += 1
 
-    # --------------------------------------------------
-    # 7. FINAL METRICS
-    # --------------------------------------------------
-
+    
+    # FINAL METRICS
     print("\n========== FINAL SUMMARY ==========")
 
     print("Unchanged mappings / not tested:", not_tested)
@@ -364,11 +342,7 @@ def evaluate(
 
     print("\n====================================")
 
-
-# --------------------------------------------------
-# 8. PROGRAM ENTRY POINT
-# --------------------------------------------------
-
+# PROGRAM ENTRY POINT
 if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(
