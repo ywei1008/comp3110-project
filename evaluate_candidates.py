@@ -273,7 +273,7 @@ def evaluate(
             f"Similarity: {result['similarity']:.4f}"
         )
 
-    # 6. RESOLUTION ACCURACY
+    # RESOLUTION ACCURACY
     correct_resolutions = 0
     incorrect_resolutions = 0
     unevaluated_resolutions = 0
