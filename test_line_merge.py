@@ -12,7 +12,7 @@ new_lines = (
     folder / "PluginSearchScope_2.java"
 ).read_text(encoding="utf-8-sig").splitlines()
 
-# XML says old lines 73 and 74 map to new line 65.
+
 old_combined = old_lines[72] + " " + old_lines[73]
 new_target = new_lines[64]
 
