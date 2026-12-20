@@ -55,7 +55,7 @@ def combined_similarity(text1, text2, context1, context2):
     return 0.6 * content + 0.4 * context
 
 # Get the lines around the selected line
-def get_context(lines, line_number, window=2):
+def get_context(lines, line_number, window=4):
 
     # Convert the line number to an index
     index = line_number - 1
