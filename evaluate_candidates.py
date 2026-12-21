@@ -197,7 +197,7 @@ def evaluate(
     eligible = 0
 
     # CANDIDATE RANKING EVALUATION
-    print("\n========== CANDIDATE RANKING ==========")
+    print("\nCANDIDATE RANKING")
 
     for old_number, expected_new in ground_truth.items():
 
@@ -253,7 +253,7 @@ def evaluate(
         )
 
     # CONFLICT RESOLUTION
-    print("\n========== CONFLICT RESOLUTION ==========")
+    print("\nCONFLICT RESOLUTION")
 
     print("Similarity threshold:", threshold)
 
@@ -297,7 +297,7 @@ def evaluate(
 
     
     # FINAL METRICS
-    print("\n========== FINAL SUMMARY ==========")
+    print("\nFINAL SUMMARY")
 
     print("Unchanged mappings / not tested:", not_tested)
     print("Deleted lines:", deleted)
@@ -340,7 +340,7 @@ def evaluate(
     else:
         print("No eligible mappings to evaluate.")
 
-    print("\n====================================")
+    print("\n")
 
 # PROGRAM ENTRY POINT
 if __name__ == "__main__":
